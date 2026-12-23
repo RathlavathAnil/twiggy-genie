@@ -1,19 +1,23 @@
-"""FastAPI application entrypoint with auth/eval endpoints and mounted MCP server."""
+"""FastAPI application entrypoint with auth/eval endpoints, SSE chat, and mounted MCP server."""
 
 from __future__ import annotations
 
+import os
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from typing import Literal
 
 from fastapi import Depends, FastAPI, HTTPException, Request, status
-from fastapi.responses import JSONResponse
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse, StreamingResponse
 from pydantic import BaseModel, Field
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
-from app import database
+from app import database, services
+from app.agent_runner import run_agent
 from app.auth import create_isolated_user, get_current_user, serialize_user
+from app.chat import stream_chat_events
 from app.database import Base, get_db
 from app.guardrails import GuardrailViolation
 from app.mcp_server import create_mcp_app, mcp
@@ -35,6 +39,32 @@ class EvalTokenResponse(BaseModel):
 
     token: str
     user_id: str
+
+
+class ChatStreamRequest(BaseModel):
+    """Request body for streaming SSE chat."""
+
+    message: str = Field(..., min_length=1, max_length=2000)
+
+
+class CartItemUpdateRequest(BaseModel):
+    """Request body for updating cart item quantity."""
+
+    quantity: int = Field(..., ge=0, le=50)
+
+
+class AdvanceOrderRequest(BaseModel):
+    """Request body for advancing order status along valid transitions."""
+
+    status: Literal["ACCEPTED", "PREPARING", "OUT_FOR_DELIVERY", "DELIVERED"]
+
+
+class AgentRunRequest(BaseModel):
+    """Request body for eval harness agent execution."""
+
+    intent_id: int | None = None
+    text: str = Field(..., min_length=1, max_length=2000)
+    expect: dict | None = None
 
 
 # Initialize the Streamable HTTP ASGI sub-app before lifespan accesses session_manager.
@@ -60,6 +90,25 @@ app = FastAPI(
     title="Twiggy Genie API",
     version="0.1.0",
     lifespan=lifespan,
+)
+
+_default_origins = [
+    "http://localhost:5173",
+    "http://127.0.0.1:5173",
+    "http://localhost:4173",
+    "http://127.0.0.1:4173",
+]
+_extra_origins = [
+    o.strip() for o in os.getenv("CORS_ORIGINS", "").split(",") if o.strip()
+]
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=_default_origins + _extra_origins,
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+    expose_headers=["Mcp-Session-Id"],
 )
 
 
@@ -127,6 +176,74 @@ def api_eval_token(
             status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)
         ) from exc
     return EvalTokenResponse(token=raw_token, user_id=user.id)
+
+
+@app.post("/api/chat/stream")
+async def api_chat_stream(
+    payload: ChatStreamRequest,
+    current_user: User = Depends(get_current_user),
+) -> StreamingResponse:
+    """Stream multi-turn chat responses and tool-call traces over SSE."""
+    return StreamingResponse(
+        stream_chat_events(current_user.id, payload.message),
+        media_type="text/event-stream",
+        headers={
+            "Cache-Control": "no-cache",
+            "Connection": "keep-alive",
+            "X-Accel-Buffering": "no",
+        },
+    )
+
+
+@app.patch("/api/cart/items/{dish_id}")
+def api_update_cart_item(
+    dish_id: str,
+    payload: CartItemUpdateRequest,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> dict:
+    """Update a dish quantity in the authenticated user's cart (0 removes it)."""
+    return services.update_cart_item(db, current_user, dish_id, payload.quantity)
+
+
+@app.delete("/api/cart/items/{dish_id}")
+def api_delete_cart_item(
+    dish_id: str,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> dict:
+    """Remove a dish from the authenticated user's cart."""
+    return services.remove_cart_item(db, current_user, dish_id)
+
+
+@app.get("/api/orders")
+def api_list_orders(
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> dict:
+    """List orders strictly belonging to the authenticated user."""
+    return services.list_orders(db, current_user)
+
+
+@app.post("/api/orders/{order_id}/advance")
+def api_advance_order(
+    order_id: str,
+    payload: AdvanceOrderRequest,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> dict:
+    """Advance an order to its next valid status with timestamp recorded."""
+    return services.advance_order_status(db, current_user, order_id, payload.status)
+
+
+@app.post("/api/agent/run")
+def api_agent_run(
+    payload: AgentRunRequest,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> dict:
+    """Run one deterministic, guardrail-enforcing agent turn for evaluations."""
+    return run_agent(db, current_user, payload.text)
 
 
 # Mount the Streamable HTTP MCP server at /mcp.

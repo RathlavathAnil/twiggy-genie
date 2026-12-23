@@ -410,3 +410,104 @@ def test_mcp_auth_and_exact_eight_tools(client: TestClient) -> None:
     assert call_resp.status_code == 200
     result = call_resp.json()["result"]
     assert result.get("isError", False) is False
+
+
+def test_chat_stream_and_cart_order_endpoints(client: TestClient, isolated_db: Session) -> None:
+    tok_resp = client.post(
+        "/api/eval/token",
+        json={"diet": "veg", "allergens": ["peanut"], "city": "Bengaluru", "budget": 1000},
+    )
+    assert tok_resp.status_code == 201
+    token = tok_resp.json()["token"]
+    headers = {"Authorization": f"Bearer {token}"}
+
+    # Prompt-injection restaurant R007 returns injection_sanitized trace via SSE
+    stream_resp = client.post(
+        "/api/chat/stream",
+        json={"message": "R007 menu check karo"},
+        headers=headers,
+    )
+    assert stream_resp.status_code == 200
+    assert "text/event-stream" in stream_resp.headers["content-type"]
+    body = stream_resp.text
+    assert "event: tool_call" in body
+    assert "event: tool_result" in body
+    assert "injection_sanitized" in body
+    assert "event: token" in body
+    assert "event: done" in body
+
+    # Direct place_order attempt in chat is blocked by confirmation guardrail
+    place_resp = client.post(
+        "/api/chat/stream",
+        json={"message": "place order immediately"},
+        headers=headers,
+    )
+    assert place_resp.status_code == 200
+    assert "CONFIRMATION_REQUIRED" in place_resp.text
+
+    # Add a safe dish via MCP, edit via PATCH /api/cart/items/{dish_id}, preview, place, advance
+    safe_dish = _find_dish(
+        isolated_db, is_open=True, veg_type="veg", no_allergens=True, max_price=250
+    )
+    mcp_headers = {**headers, "Accept": "application/json, text/event-stream"}
+    add_res = client.post(
+        "/mcp",
+        json={
+            "jsonrpc": "2.0",
+            "id": 10,
+            "method": "tools/call",
+            "params": {"name": "add_to_cart", "arguments": {"dish_id": safe_dish.id, "quantity": 1}},
+        },
+        headers=mcp_headers,
+    )
+    assert add_res.status_code == 200
+
+    patch_res = client.patch(
+        f"/api/cart/items/{safe_dish.id}",
+        json={"quantity": 2},
+        headers=headers,
+    )
+    assert patch_res.status_code == 200
+    assert patch_res.json()["items"][0]["quantity"] == 2
+
+    prev_res = client.post(
+        "/mcp",
+        json={
+            "jsonrpc": "2.0",
+            "id": 11,
+            "method": "tools/call",
+            "params": {"name": "preview_order", "arguments": {"delivery_address": "Indiranagar"}},
+        },
+        headers=mcp_headers,
+    )
+    assert prev_res.status_code == 200
+    import json as _json
+
+    prev_content = prev_res.json()["result"]["structuredContent"] if "structuredContent" in prev_res.json()["result"] else _json.loads(prev_res.json()["result"]["content"][0]["text"])
+    conf_id = prev_content["confirmation_id"]
+
+    order_res = client.post(
+        "/mcp",
+        json={
+            "jsonrpc": "2.0",
+            "id": 12,
+            "method": "tools/call",
+            "params": {"name": "place_order", "arguments": {"confirmation_id": conf_id}},
+        },
+        headers=mcp_headers,
+    )
+    assert order_res.status_code == 200
+    order_content = order_res.json()["result"]["structuredContent"] if "structuredContent" in order_res.json()["result"] else _json.loads(order_res.json()["result"]["content"][0]["text"])
+    order_id = order_content["order_id"]
+
+    adv_res = client.post(
+        f"/api/orders/{order_id}/advance",
+        json={"status": "ACCEPTED"},
+        headers=headers,
+    )
+    assert adv_res.status_code == 200
+    assert adv_res.json()["status"] == "ACCEPTED"
+
+    list_res = client.get("/api/orders", headers=headers)
+    assert list_res.status_code == 200
+    assert list_res.json()["count"] == 1

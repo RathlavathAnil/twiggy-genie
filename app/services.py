@@ -685,3 +685,68 @@ def cancel_order(db: Session, user: User, order_id: str) -> dict[str, Any]:
     db.commit()
     db.refresh(order)
     return _serialize_order(order)
+
+
+def update_cart_item(
+    db: Session,
+    user: User,
+    dish_id: str,
+    quantity: int,
+) -> dict[str, Any]:
+    """Set exact quantity for a cart item belonging to user.id (0 removes it)."""
+    qty = int(quantity)
+    if qty < 0 or qty > 50:
+        raise ServiceError(
+            "INVALID_QUANTITY",
+            "Quantity must be between 0 and 50.",
+            status_code=400,
+        )
+
+    existing_items = _load_user_cart_items(db, user)
+    target = next((i for i in existing_items if i.dish_id == dish_id.strip()), None)
+    if target is None:
+        raise ServiceError(
+            "CART_ITEM_NOT_FOUND",
+            f"Dish '{dish_id}' is not in your cart.",
+            status_code=404,
+        )
+
+    if qty == 0:
+        db.delete(target)
+        db.commit()
+        return view_cart(db, user)
+
+    # Re-check DB guardrails and projected budget when increasing quantity.
+    check_dish_allowed_for_user(user, target.dish, target.restaurant)
+    projected_subtotal = sum(
+        int(i.dish.price) * (qty if i.id == target.id else int(i.quantity))
+        for i in existing_items
+    )
+    check_budget(user, projected_subtotal + settings.delivery_fee)
+
+    target.quantity = qty
+    db.commit()
+    return view_cart(db, user)
+
+
+def remove_cart_item(db: Session, user: User, dish_id: str) -> dict[str, Any]:
+    """Remove a dish from the authenticated user's cart."""
+    return update_cart_item(db, user, dish_id, 0)
+
+
+def list_orders(db: Session, user: User, limit: int = 20) -> dict[str, Any]:
+    """List orders strictly scoped to user.id, newest first."""
+    clamped = max(1, min(int(limit), 50))
+    rows = list(
+        db.scalars(
+            select(Order)
+            .where(Order.user_id == user.id)
+            .order_by(Order.created_at.desc())
+            .limit(clamped)
+        ).all()
+    )
+    return {
+        "user_id": user.id,
+        "count": len(rows),
+        "orders": [_serialize_order(o) for o in rows],
+    }
