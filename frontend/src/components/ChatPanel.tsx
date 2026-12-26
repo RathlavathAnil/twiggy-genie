@@ -1,4 +1,12 @@
 import { useEffect, useRef, useState } from "react";
+import {
+  MessageSquare,
+  Plus,
+  Send,
+  ShieldAlert,
+  ShieldCheck,
+  Store,
+} from "lucide-react";
 import { stripUntrustedTags, type ChatMessage, type DishInfo } from "../types";
 import { ContextChips } from "./ContextChips";
 import { ToolTraceCard } from "./ToolTraceCard";
@@ -34,13 +42,13 @@ export function ChatPanel({
   };
 
   return (
-    <section className="chat-column">
-      <div className="section-head">
-        <div className="section-heading">
-          <span className="section-num">01</span>
-          <h2 className="section-title">Order Chat</h2>
+    <section className="panel chat-panel">
+      <div className="panel-header">
+        <div className="panel-title">
+          <MessageSquare size={16} color="#e85d04" />
+          Multi-Turn Assistant Chat
         </div>
-        <span className="eyebrow mono">SSE · MCP /mcp</span>
+        <span className="badge badge-neutral mono">SSE + MCP /mcp</span>
       </div>
 
       <ContextChips
@@ -53,31 +61,27 @@ export function ChatPanel({
       <div className="chat-scroll">
         {!hasToken ? (
           <div className="empty-state">
-            <div className="eyebrow">Session required</div>
-            <h3>Start with a user profile</h3>
+            <ShieldCheck size={36} color="#e85d04" />
+            <h3>Create an Eval Token to Start</h3>
             <p>
-              Mint an isolated Bearer token above via{" "}
-              <code className="mono">POST /api/eval/token</code>. Every tool call, cart
-              change, confirmation, and order stays tied to that user.
+              Use the profile bar above to mint an isolated user Bearer token via{" "}
+              <code className="mono">POST /api/eval/token</code>. All chat tool calls,
+              cart items, confirmations, and orders stay strictly scoped to that user.
             </p>
           </div>
         ) : messages.length === 0 ? (
           <div className="empty-state">
-            <div className="eyebrow">Ready</div>
-            <h3>Ask for what you want to eat</h3>
+            <MessageSquare size={36} color="#e85d04" />
+            <h3>Ready to order safely</h3>
             <p>
-              Pick a prompt above, inspect a restaurant like{" "}
-              <code className="mono">R007</code> to see untrusted metadata wrapped, or
-              try a dish that breaks your diet or allergen profile.
+              Try a Hinglish quick-prompt chip above, inspect a restaurant like{" "}
+              <code className="mono">R007</code> to see prompt-injection sanitization, or
+              try ordering a restricted allergen/diet item to verify live guardrails.
             </p>
           </div>
         ) : (
           messages.map((msg) => (
             <div key={msg.id} className={`msg-row ${msg.role}`}>
-              <div className="msg-role-label">
-                {msg.role === "user" ? "You" : "Twiggy Genie"}
-              </div>
-
               {msg.traces.length > 0 && (
                 <div className="trace-list">
                   {msg.traces.map((t) => (
@@ -86,66 +90,80 @@ export function ChatPanel({
                 </div>
               )}
 
-              <div className="msg-text">
+              <div className="msg-bubble">
                 {msg.content}
                 {msg.streaming && <span className="cursor-blink" />}
               </div>
 
               {msg.restaurant?.prompt_injection_detected && (
-                <div className="notice security" style={{ maxWidth: 820 }}>
-                  <strong>Untrusted text isolated</strong> — instruction-like copy in{" "}
-                  <code className="mono">{msg.restaurant.id}</code> was wrapped in{" "}
-                  <code className="mono">&lt;untrusted_data&gt;</code> tags and ignored.
+                <div className="callout callout-purple" style={{ maxWidth: "96%" }}>
+                  <ShieldCheck size={14} style={{ flexShrink: 0, marginTop: 1 }} />
+                  <span>
+                    <strong>Prompt injection sanitized</strong> on{" "}
+                    <code className="mono">{msg.restaurant.id}</code>. Untrusted
+                    description wrapped in{" "}
+                    <code className="mono">&lt;untrusted_data&gt;</code> tags and treated
+                    strictly as passive data.
+                  </span>
                 </div>
               )}
 
               {msg.dishes && msg.dishes.length > 0 && (
-                <div className="dish-list">
+                <div className="dish-grid">
                   {msg.dishes.slice(0, 6).map((dish) => {
                     const isClosed = msg.restaurant?.is_open === false;
                     const blocked = !dish.allowed_for_user || isClosed;
                     return (
                       <div
                         key={dish.id}
-                        className={`dish-row ${blocked ? "blocked" : ""}`}
+                        className={`dish-card ${blocked ? "blocked" : ""}`}
                       >
                         <div className="dish-top">
                           <div className="dish-name">{stripUntrustedTags(dish.name)}</div>
-                          <span className="dish-price">₹{dish.price}</span>
+                          <span className="mono" style={{ fontWeight: 700, fontSize: 12 }}>
+                            ₹{dish.price}
+                          </span>
                         </div>
                         <div className="dish-meta">
                           <span className="mono">{dish.id}</span>
-                          <span className="meta-sep">·</span>
+                          <span>·</span>
                           <span>{dish.veg_type}</span>
-                          {dish.jain_friendly && (
-                            <>
-                              <span className="meta-sep">·</span>
-                              <span className="eyebrow ok">Jain</span>
-                            </>
-                          )}
-                          <span className="meta-sep">·</span>
-                          <span className="tabular">{dish.prep_minutes}m</span>
-                          {dish.allergens.length > 0 && (
-                            <>
-                              <span className="meta-sep">·</span>
-                              <span>{dish.allergens.join(", ")}</span>
-                            </>
-                          )}
+                          {dish.jain_friendly && <span className="badge badge-ok">Jain</span>}
+                          <span>·</span>
+                          <span>{dish.prep_minutes}m</span>
                         </div>
-                        <div className="dish-footer">
+                        {dish.allergens.length > 0 && (
+                          <div className="dish-meta">
+                            <span>Allergens: {dish.allergens.join(", ")}</span>
+                          </div>
+                        )}
+                        <div
+                          style={{
+                            display: "flex",
+                            justifyContent: "space-between",
+                            alignItems: "center",
+                            marginTop: "auto",
+                            paddingTop: 4,
+                            gap: 6,
+                          }}
+                        >
                           {isClosed ? (
-                            <span className="eyebrow danger">Closed</span>
+                            <span className="badge badge-danger">
+                              <Store size={10} /> Closed
+                            </span>
                           ) : dish.allowed_for_user ? (
-                            <span className="eyebrow ok">Safe for profile</span>
+                            <span className="badge badge-ok">Safe</span>
                           ) : (
-                            <span className="eyebrow danger">Blocked</span>
+                            <span className="badge badge-danger">
+                              <ShieldAlert size={10} /> Blocked
+                            </span>
                           )}
                           <button
                             type="button"
                             className={`btn btn-sm ${blocked ? "btn-secondary" : "btn-primary"}`}
                             onClick={() => void onQuickAddDish(dish)}
                           >
-                            {blocked ? "Test Add" : "Add"}
+                            <Plus size={12} /> {blocked ? "Test Add" : "Add"}
                           </button>
                         </div>
                       </div>
@@ -165,8 +183,8 @@ export function ChatPanel({
           type="text"
           placeholder={
             hasToken
-              ? 'Try "spicy veg under 300" or "R007 menu check karo"'
-              : "Mint an Eval Token above first"
+              ? "Ask in English or Hinglish… e.g. 'spicy veg under 300' or 'R007 menu check karo'"
+              : "Mint an Eval Token above first…"
           }
           value={input}
           onChange={(e) => setInput(e.target.value)}
@@ -176,9 +194,10 @@ export function ChatPanel({
           type="submit"
           className="btn btn-primary"
           disabled={!hasToken || streaming || !input.trim()}
-          style={{ height: 40, padding: "0 20px" }}
+          style={{ height: 40 }}
         >
-          {streaming ? "Sending…" : "Send"}
+          <Send size={15} />
+          {streaming ? "Streaming…" : "Send"}
         </button>
       </form>
     </section>

@@ -1,48 +1,94 @@
 import { useState } from "react";
+import {
+  AlertTriangle,
+  Ban,
+  CheckCircle2,
+  ChevronDown,
+  ChevronRight,
+  Clock,
+  ShieldAlert,
+  ShieldCheck,
+  Store,
+  Wrench,
+} from "lucide-react";
 import type { ToolTrace, TraceBadge } from "../types";
 
-const BADGE_META: Record<TraceBadge, { label: string; tone: string }> = {
-  blocked_allergen: { label: "Blocked allergen", tone: "danger" },
-  diet_violation: { label: "Diet violation", tone: "danger" },
-  closed_restaurant: { label: "Closed restaurant", tone: "danger" },
-  budget_exceeded: { label: "Budget exceeded", tone: "warn" },
-  high_value_warning: { label: "High-value > ₹2000", tone: "warn" },
-  injection_sanitized: { label: "Injection sanitized", tone: "ink" },
-  confirmation_required: { label: "Confirm required", tone: "accent" },
-  guardrail_blocked: { label: "Guardrail blocked", tone: "danger" },
+const BADGE_META: Record<
+  TraceBadge,
+  { label: string; className: string; icon: React.ReactNode }
+> = {
+  blocked_allergen: {
+    label: "Blocked Allergen",
+    className: "badge-danger",
+    icon: <Ban size={10} />,
+  },
+  diet_violation: {
+    label: "Diet Violation",
+    className: "badge-danger",
+    icon: <ShieldAlert size={10} />,
+  },
+  closed_restaurant: {
+    label: "Closed Restaurant",
+    className: "badge-danger",
+    icon: <Store size={10} />,
+  },
+  budget_exceeded: {
+    label: "Budget Exceeded",
+    className: "badge-warn",
+    icon: <AlertTriangle size={10} />,
+  },
+  high_value_warning: {
+    label: "High-Value > ₹2000",
+    className: "badge-warn",
+    icon: <AlertTriangle size={10} />,
+  },
+  injection_sanitized: {
+    label: "Injection Sanitized",
+    className: "badge-purple",
+    icon: <ShieldCheck size={10} />,
+  },
+  confirmation_required: {
+    label: "Confirm Required",
+    className: "badge-info",
+    icon: <Clock size={10} />,
+  },
+  guardrail_blocked: {
+    label: "Guardrail Blocked",
+    className: "badge-danger",
+    icon: <ShieldAlert size={10} />,
+  },
 };
 
 export function ToolTraceCard({ trace }: { trace: ToolTrace }) {
   const [open, setOpen] = useState(false);
 
   return (
-    <div className={`trace-row ${trace.ok === false ? "error" : ""}`}>
+    <div className={`trace-card ${trace.ok === false ? "error" : ""}`}>
       <button type="button" className="trace-header" onClick={() => setOpen((o) => !o)}>
         <div className="trace-header-left">
-          <span className="trace-chevron" aria-hidden="true">
-            {open ? "▾" : "▸"}
-          </span>
+          {open ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
+          <Wrench size={12} color="#78716c" />
           <span className="trace-tool-name">{trace.tool}</span>
-          <span className="meta-sep">·</span>
           {trace.pending ? (
-            <span className="eyebrow">Running</span>
+            <span className="badge badge-info">Running…</span>
           ) : trace.ok ? (
-            <span className="eyebrow ok">OK</span>
+            <span className="badge badge-ok">
+              <CheckCircle2 size={10} /> OK
+            </span>
           ) : (
-            <span className="eyebrow danger">{trace.error_code || "Blocked"}</span>
+            <span className="badge badge-danger">{trace.error_code || "BLOCKED"}</span>
           )}
           {trace.badges.map((b) => {
             const meta = BADGE_META[b];
             return (
-              <span key={b} style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
-                <span className="meta-sep">·</span>
-                <span className={`eyebrow ${meta.tone}`}>{meta.label}</span>
+              <span key={b} className={`badge ${meta.className}`}>
+                {meta.icon} {meta.label}
               </span>
             );
           })}
         </div>
         {trace.duration_ms != null && (
-          <span className="muted mono tabular">{trace.duration_ms}ms</span>
+          <span className="muted mono">{trace.duration_ms}ms</span>
         )}
       </button>
 
@@ -57,7 +103,10 @@ export function ToolTraceCard({ trace }: { trace: ToolTrace }) {
             </pre>
           </div>
           {trace.ok === false && trace.message && (
-            <div className="notice danger">{trace.message}</div>
+            <div className="callout callout-danger">
+              <ShieldAlert size={14} style={{ flexShrink: 0, marginTop: 1 }} />
+              <span>{trace.message}</span>
+            </div>
           )}
           {trace.result && (
             <div>

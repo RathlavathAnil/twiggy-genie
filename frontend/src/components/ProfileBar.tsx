@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { KeyRound, RefreshCw, ShieldCheck, UtensilsCrossed } from "lucide-react";
 import {
   ALL_ALLERGENS,
   ALL_CITIES,
@@ -60,71 +61,69 @@ export function ProfileBar({
       <div className="profile-bar-inner">
         <div className="profile-top">
           <div className="brand">
-            <span className="brand-mark" aria-hidden="true" />
-            <div className="brand-title">Twiggy Genie</div>
-            <div className="brand-sub">
-              <span className="status-label">
-                <span className={`status-square ${apiOnline ? "online" : "offline"}`} />
-                {apiOnline ? "API online" : "API offline"}
-              </span>
-              <span className="meta-sep">/</span>
-              <span className="mono">{apiBaseUrl}</span>
+            <div className="brand-mark">
+              <UtensilsCrossed size={18} />
+            </div>
+            <div>
+              <div className="brand-title">Twiggy Genie</div>
+              <div className="brand-sub">
+                <span className={`status-dot ${apiOnline ? "online" : "offline"}`} />
+                <span>
+                  {apiOnline ? "Connected" : "Offline"} ·{" "}
+                  <span className="mono">{apiBaseUrl}</span>
+                </span>
+              </div>
             </div>
           </div>
 
           <div className="profile-active-row">
             {profile && (
-              <div className="profile-meta-line">
-                <strong className="mono">{profile.user_id}</strong>
-                <span className="meta-sep">·</span>
-                <span className="eyebrow ok">{profile.diet}</span>
-                <span className="meta-sep">·</span>
-                <span>{profile.city}</span>
-                <span className="meta-sep">·</span>
-                <span className="tabular">
-                  {profile.budget != null ? `Cap ₹${profile.budget}` : "No budget cap"}
+              <>
+                <span className="badge badge-info mono">
+                  <ShieldCheck size={12} /> {profile.user_id}
                 </span>
-                <span className="meta-sep">·</span>
+                <span className="badge badge-ok">{profile.diet.toUpperCase()}</span>
+                <span className="badge badge-neutral">{profile.city}</span>
+                <span className="badge badge-neutral">
+                  Budget: {profile.budget != null ? `₹${profile.budget}` : "Unlimited"}
+                </span>
                 {profile.allergens.length > 0 ? (
-                  <span className="eyebrow danger">
-                    Avoid {profile.allergens.join(", ")}
+                  <span className="badge badge-danger">
+                    No: {profile.allergens.join(", ")}
                   </span>
                 ) : (
-                  <span>No allergens</span>
+                  <span className="badge badge-neutral">No allergens</span>
                 )}
                 {maskedToken && (
-                  <>
-                    <span className="meta-sep">·</span>
-                    <span className="mono" title="Bearer token in session state">
-                      {maskedToken}
-                    </span>
-                  </>
+                  <span className="badge badge-neutral mono" title="Bearer token in session state">
+                    <KeyRound size={11} /> {maskedToken}
+                  </span>
                 )}
-              </div>
+              </>
             )}
 
-            <div className="profile-actions">
+            <button
+              type="button"
+              className="btn btn-secondary btn-sm"
+              onClick={() => setShowForm((s) => !s)}
+            >
+              <KeyRound size={13} />
+              {token ? (showForm ? "Hide Form" : "New Profile") : "Create Eval Token"}
+            </button>
+
+            {token && (
               <button
                 type="button"
-                className="btn btn-secondary btn-sm"
-                onClick={() => setShowForm((s) => !s)}
+                className="btn btn-danger btn-sm"
+                onClick={() => {
+                  onResetSession();
+                  setShowForm(true);
+                }}
               >
-                {token ? (showForm ? "Hide Form" : "New Profile") : "Create Eval Token"}
+                <RefreshCw size={13} />
+                Reset Session
               </button>
-
-              {token && (
-                <button
-                  type="button"
-                  className="btn btn-danger btn-sm"
-                  onClick={() => {
-                    onResetSession();
-                    setShowForm(true);
-                  }}
-                >
-                  Reset Session
-                </button>
-              )}
-            </div>
+            )}
           </div>
         </div>
 
@@ -161,13 +160,13 @@ export function ProfileBar({
             </div>
 
             <div className="field-group">
-              <span className="field-label">Budget (INR)</span>
+              <span className="field-label">Budget ₹</span>
               <input
-                className="input tabular"
+                className="input"
                 type="number"
                 min={0}
                 placeholder="No cap"
-                style={{ width: 104 }}
+                style={{ width: 96 }}
                 value={budget}
                 onChange={(e) => setBudget(e.target.value)}
               />
@@ -182,7 +181,7 @@ export function ProfileBar({
                     <button
                       type="button"
                       key={a}
-                      className={`allergen-option ${selected ? "selected" : ""}`}
+                      className={`allergen-chip ${selected ? "selected" : ""}`}
                       onClick={() => toggleAllergen(a)}
                     >
                       {a}
@@ -192,7 +191,8 @@ export function ProfileBar({
               </div>
             </div>
 
-            <button type="submit" className="btn btn-primary" disabled={creating}>
+            <button type="submit" className="btn btn-primary btn-sm" disabled={creating}>
+              <KeyRound size={13} />
               {creating ? "Minting…" : "Mint Eval Token"}
             </button>
           </form>

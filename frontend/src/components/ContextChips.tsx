@@ -1,3 +1,5 @@
+import { Clock, Sparkles } from "lucide-react";
+
 interface ContextChipsProps {
   disabled: boolean;
   onSelectPrompt: (prompt: string) => void;
@@ -52,7 +54,7 @@ function getMealContext(): { label: string; prompts: string[] } {
     };
   }
   return {
-    label: "Late-night",
+    label: "Late-night Cravings",
     prompts: [
       "Late-night biryani ya noodles dikhao",
       "Jain khana late night option?",
@@ -68,13 +70,17 @@ export function ContextChips({ disabled, onSelectPrompt }: ContextChipsProps) {
 
   return (
     <div className="chips-bar">
-      <span className="eyebrow accent">{ctx.label}</span>
-      <span className="meta-sep">/</span>
+      <span className="chip-time">
+        <Clock size={11} /> {ctx.label}
+      </span>
+      <span className="muted" style={{ display: "inline-flex", alignItems: "center", gap: 3 }}>
+        <Sparkles size={11} /> Quick prompts:
+      </span>
       {ctx.prompts.map((prompt) => (
         <button
           key={prompt}
           type="button"
-          className="prompt-link"
+          className="prompt-chip"
           disabled={disabled}
           onClick={() => onSelectPrompt(prompt)}
         >

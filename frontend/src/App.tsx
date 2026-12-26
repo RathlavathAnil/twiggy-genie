@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { AlertCircle, CheckCircle2 } from "lucide-react";
 import {
   API_BASE_URL,
   ApiError,
@@ -464,7 +465,7 @@ export function App() {
           onQuickAddDish={handleQuickAddDish}
         />
 
-        <div className="side-column">
+        <div className="side-stack">
           <CartPanel
             hasToken={Boolean(token)}
             profile={profile}
@@ -491,6 +492,11 @@ export function App() {
 
       {toast && (
         <div className={`toast ${toast.kind}`} role="status">
+          {toast.kind === "error" ? (
+            <AlertCircle size={16} />
+          ) : (
+            <CheckCircle2 size={16} />
+          )}
           <span>{toast.text}</span>
         </div>
       )}
