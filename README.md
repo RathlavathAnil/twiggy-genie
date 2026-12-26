@@ -4,6 +4,16 @@ Full-stack AI food-ordering assistant built with **FastAPI**, **SQLAlchemy**, **
 
 ---
 
+## Live Demo
+- **Frontend (Vercel):** https://twiggy-genie-five-lime.vercel.app
+- **Backend API (Render):** https://twiggy-genie-api-s1al.onrender.com
+- **Health Check:** https://twiggy-genie-api-s1al.onrender.com/health
+- **MCP Endpoint:** https://twiggy-genie-api-s1al.onrender.com/mcp
+
+> **Note:** The backend runs on Render's free tier, so the first request after inactivity may take ~50 seconds to wake up.
+
+---
+
 ## Features
 
 - **Strict per-user isolation**: Every cart, confirmation, and order row is scoped to the authenticated user resolved via SHA-256 hashed Bearer tokens (`POST /api/eval/token`). Raw tokens are never stored in the database.
